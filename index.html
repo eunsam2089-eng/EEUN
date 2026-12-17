@@ -222,12 +222,12 @@
     <h2><span class="n">0</span>접속</h2>
     <div id="serverBox" class="hidden"><label>서버 주소 (Apps Script 웹 앱 URL, …/exec)</label>
     <input type="text" id="server" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></div>
-    <p class="muted hidden" id="firstNote">처음 한 번만: 앱 비밀번호를 정하고 GPT 키를 넣어주세요. 키는 네 구글 서버에만 저장돼요.</p>
+    <p class="muted hidden" id="firstNote">처음 한 번만: 앱 비밀번호를 정하고 AI 키(FLORA 또는 GPT)를 넣어주세요. 키는 네 구글 서버에만 저장돼요.</p>
     <label id="passLabel">앱 비밀번호</label>
     <input type="password" id="pass" autocomplete="current-password">
-    <div id="keyBox" class="hidden"><label>GPT(OpenAI) API 키 (sk-로 시작)</label>
-    <input type="password" id="apikey" autocomplete="off" placeholder="sk-..."></div>
-    <div class="btns"><button class="pri" id="btnLogin">연결</button><button class="sm" id="btnKey" style="border:0;text-decoration:underline">GPT 키 바꾸기</button></div>
+    <div id="keyBox" class="hidden"><label>AI 키 — FLORA(ak_로 시작) 또는 GPT(sk-로 시작) · FLORA 키가 있으면 FLORA로 생성</label>
+    <input type="password" id="apikey" autocomplete="off" placeholder="ak_... 또는 sk-..."></div>
+    <div class="btns"><button class="pri" id="btnLogin">연결</button><button class="sm" id="btnKey" style="border:0;text-decoration:underline">AI 키 바꾸기</button></div>
   </section>
 
   <section id="secInput" class="hidden">
@@ -535,7 +535,7 @@ $('btnLogin').onclick = async ()=>{
     if(!S.status) await checkStatus();
     const key=$('apikey').value.trim();
     if((S.status && (!S.status.hasPass || !S.status.hasKey)) || key){
-      if(S.status && !S.status.hasKey && !key) throw new Error('GPT 키를 넣어주세요.');
+      if(S.status && !S.status.hasKey && !key) throw new Error('AI 키(FLORA ak_… 또는 GPT sk-…)를 넣어주세요.');
       log('설정 저장 중… (키 확인)');
       S.status = await run('api_setup', S.code, key);
       $('apikey').value=''; show('keyBox',false); show('firstNote',false); $('passLabel').textContent='앱 비밀번호';
@@ -860,7 +860,7 @@ async function analyze(){
   const text=$('txt').value.trim();
   if(!text && !S.images.length) throw new Error('텍스트나 사진을 넣어주세요.');
   if(S.saved){ S.workId=null; S.saved=null; setLinks(''); S.images.forEach(im=>{ im.fid=null; }); } // 저장된 작업은 그대로 두고 새 기록으로
-  log(`GPT 분석 중… (사진 ${S.images.length}장)`);
+  log(`${S.status&&S.status.provider==='flora'?'FLORA':'GPT'} 분석 중… (사진 ${S.images.length}장)`);
   const info = await run('api_analyze', S.code, text, await Promise.all(S.images.map(anaImg)));
   normalizeInfo(info); fixPriceRules(info, text);
   S.info = info; S.cuts = {}; S.out = {}; S.line = null;
