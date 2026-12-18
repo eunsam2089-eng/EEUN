@@ -1671,7 +1671,7 @@ function composeCut(img, view){
   S.labels.forEach(L=>{ const P=posOf(L,view); if(!L.img||!P) return;
     const w=Math.min(L.wcm,LABEL_MAX_CM)*ppc, h=w*ih(L.img)/iw(L.img), cx=b.x+P.xr*b.w, cy=b.y+P.yr*b.h;
     g.save(); g.translate(cx,cy); g.rotate(P.rot*Math.PI/180);
-    g.shadowColor='rgba(0,0,0,.28)'; g.shadowBlur=Math.max(2,w*.03); g.shadowOffsetY=Math.max(1,w*.012);
+    g.shadowColor='rgba(0,0,0,.16)'; g.shadowBlur=Math.max(1.5,w*.018); g.shadowOffsetY=Math.max(.5,w*.006);   // 그림자 옅게 → 얹힌 느낌 없이
     g.imageSmoothingQuality='high'; g.drawImage(L.img,-w/2,-h/2,w,h); g.restore(); });
   BBOX.set(cv,b);
   return cv;
