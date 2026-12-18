@@ -1084,19 +1084,55 @@ async function waitJob(r, what){
     if(Date.now()-t0>12*60000) throw new Error(what+' 생성이 너무 오래 걸려요. 다시 눌러주세요.');
   }
 }
+/* ───────────── AI 사진 마감 필터 (사용자 Camera Raw 프리셋 'ai_필터.xmp') ─────────────
+   노출 -0.30 · 대비 +15 · 밝은 영역 +7 · 검정 -8 · 텍스처 -23 · 활기 -17 · 선명하게 27(반경 1) · 휘도/색상 노이즈 감소 약간 · 그레인 없음
+   AI로 만든 제품컷·클로즈업이 CG처럼 쨍하지 않고 실제 촬영 사진처럼 보이게, 누끼 따기 전에 원본 전체에 입힘 */
+const AI_FILTER_ON=true;
+const AI_FILTER_FNS=['api_generateCut','api_generateDetail'];
+function aiFilter(src){
+  const W=src.naturalWidth||src.width, H=src.naturalHeight||src.height;
+  const base=document.createElement('canvas'); base.width=W; base.height=H; const bg=base.getContext('2d',{willReadFrequently:true}); bg.drawImage(src,0,0);
+  const blurOf=r=>{ const c=document.createElement('canvas'); c.width=W; c.height=H; const g=c.getContext('2d',{willReadFrequently:true}); g.filter=`blur(${r}px)`; g.drawImage(base,0,0); return g.getImageData(0,0,W,H).data; };
+  const id=bg.getImageData(0,0,W,H), p=id.data, B2=blurOf(2.2), B1=blurOf(1.0), BC=blurOf(1.6);
+  const LIN=new Float32Array(256); for(let i=0;i<256;i++){ const v=i/255; LIN[i]=v<=0.04045? v/12.92 : Math.pow((v+0.055)/1.055,2.4); }
+  const toS=v=>255*(v<=0.0031308? v*12.92 : 1.055*Math.pow(v,1/2.4)-0.055);
+  const ss=(a,b,x)=>{ const t=Math.min(1,Math.max(0,(x-a)/(b-a))); return t*t*(3-2*t); };
+  const EXP=Math.pow(2,-0.30), c=[0,0,0];
+  for(let i=0;i<W*H;i++){ const o=i*4; if(!p[o+3]) continue;
+    for(let k=0;k<3;k++){ let v=p[o+k]; const fine=v-B1[o+k], mid=v-B2[o+k];
+      v=v-0.207*(mid-fine)-0.10*fine;           // 텍스처 -23 · 휘도 노이즈 감소
+      v=v+0.25*(v-B1[o+k]);                     // 선명하게 27 (반경 1)
+      c[k]=v; }
+    const Lc=0.299*c[0]+0.587*c[1]+0.114*c[2], Lb=0.299*BC[o]+0.587*BC[o+1]+0.114*BC[o+2];
+    for(let k=0;k<3;k++) c[k]=Lc+(c[k]-Lc)*0.85+(BC[o+k]-Lb)*0.15;   // 색상 노이즈 감소
+    for(let k=0;k<3;k++){ const v=Math.max(0,Math.min(255,c[k])); let x=toS(LIN[Math.round(v)]*EXP)/255;   // 노출 -0.30
+      x=x+(x-0.5)*0.144*(1-Math.abs(2*x-1));   // 대비 +15
+      x+=0.0084*ss(0.55,1,x);                   // 밝은 영역 +7
+      x-=0.008*(1-ss(0,0.22,x));                // 검정 -8
+      c[k]=x*255; }
+    const L=0.299*c[0]+0.587*c[1]+0.114*c[2], mx=Math.max(c[0],c[1],c[2]), mn=Math.min(c[0],c[1],c[2]), sat=mx>0?(mx-mn)/mx:0, f=1-0.17*(1-sat*0.6);   // 활기 -17
+    p[o]=L+(c[0]-L)*f; p[o+1]=L+(c[1]-L)*f; p[o+2]=L+(c[2]-L)*f; }
+  bg.putImageData(id,0,0); return base;
+}
+async function aiFilterResult(r){
+  if(!AI_FILTER_ON || !r || !r.b64) return r;
+  try{ const img=await loadImg('data:'+(r.mime||'image/png')+';base64,'+r.b64); const url=aiFilter(img).toDataURL('image/png'); return {...r, mime:'image/png', b64:url.split(',')[1], filtered:true}; }
+  catch(e){ return r; }
+}
 async function genImage(fn, req, what, onJob, resumeJob){
   let r=resumeJob?{job:resumeJob}:null;
   if(!r){
     try{ r=await run(fn, S.code, req); }
     catch(e){ if(!/429|rate.?limit/i.test(e.message)) throw e; log(what+': 요청이 몰려서 30초 뒤 다시 시도'); await sleep(30000); r=await run(fn, S.code, req); }
   }
-  if(!r.job) return r;
+  const fin=x=>AI_FILTER_FNS.includes(fn) ? aiFilterResult(x) : x;   // AI 사진 마감 필터
+  if(!r.job) return fin(r);
   onJob&&onJob(r.job);
-  try{ return await waitJob(r, what); }
+  try{ return await fin(await waitJob(r, what)); }
   catch(e){
     if(req.fast) throw e;
     log(what+': 좋은 모델 실패 → 빠른 모델로 다시 ('+String(e.message).slice(0,90)+')','err');
-    return await waitJob(await run(fn, S.code, {...req, fast:true}), what);
+    return await fin(await waitJob(await run(fn, S.code, {...req, fast:true}), what));
   }
 }
 /** 스튜디오 배경(연회색) 지우기 — 누끼 AI 마스크 + 테두리에서부터 배경처럼 생긴 곳만 지움.
