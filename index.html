@@ -1739,7 +1739,8 @@ function labViewsOf(L){ return VIEWS.filter(v=>v!=='back'&&posOf(L,v)); }
 function labelsOnView(view){ return $('f_made').checked && (S.labels||[]).some(L=>posOf(L,view)); }
 function composeFront(img){ return composeCut(img,'front'); }
 function composeCut(img, view){
-  if(!img || !labelsOnView(view) || isPhoto(img)) return img;   // 흰배경 사진컷은 라벨이 사진 안에 이미 있음
+  if(!img || !labelsOnView(view)) return img;
+  if(isPhoto(img)){ const c=document.createElement('canvas'); c.width=iw(img); c.height=ih(img); c.getContext('2d').drawImage(img,0,0); return c; }   // 흰배경 사진컷은 라벨이 사진 안에 이미 있음 → 그대로 (캔버스로만 넘김)
   const cv=document.createElement('canvas'); cv.width=iw(img); cv.height=ih(img);
   const g=cv.getContext('2d'); g.drawImage(img,0,0);
   const b=alphaBBox(img), ppc=pxPerCm(img);
