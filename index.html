@@ -1217,8 +1217,6 @@ async function matteBlob(blob) {
     const big = sizes.reduce((a, b) => a > b ? a : b, 0);
     const keep = sizes.map((sz, k) => k > 0 && (sz >= big * 0.02 || (sz >= 400 && asum[k] > 150)));
     for (let i = 0; i < N; i++) if (!seen[i] && !keep[lab[i]]) seen[i] = 1; }
-  // 소매와 몸판 사이처럼 막힌 배경(그림자) — AI도 배경이라 하고 배경색과 비슷하면 지움
-  for (let i = 0; i < N; i++) if (!seen[i] && A[i] < 40 && dist[i] < 60 && dl[i] < 10) seen[i] = 1;
   const near = (i, val, R) => { const x = i % W, y = (i / W) | 0; for (let dy = -R; dy <= R; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue; for (let dx = -R; dx <= R; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue; if (seen[yy * W + xx] === val) return true; } } return false; };
   let cut = 0;
   for (let i = 0; i < N; i++) {
