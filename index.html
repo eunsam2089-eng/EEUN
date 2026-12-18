@@ -1233,6 +1233,41 @@ async function matteBlob(blob) {
   return { img: await loadImg(url), mime: 'image/png', b64: url.split(',')[1]};
 }
 /** 배경이 투명하지 않게 온 경우 배경을 지워서 투명 PNG로 */
+/** 흰 배경 제품샷: 누끼 안 따고, 배경만 무채색 흰색으로 맞춘 뒤 제품 크기·여백이 컬러끼리 같게 크롭만 (2026-12-18 사용자 요청) */
+const PHOTO_CUTS=true, PHOTO_FILL=0.84;
+async function photoCut(r){
+  const img=await loadImg('data:'+r.mime+';base64,'+r.b64);
+  const W=iw(img), H=ih(img), cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const g=cv.getContext('2d',{willReadFrequently:true}); g.fillStyle='#fff'; g.fillRect(0,0,W,H); g.drawImage(img,0,0);
+  const d=g.getImageData(0,0,W,H), p=d.data;
+  const bs=[[],[],[]], st=Math.max(1,Math.round((W+H)/600)), m=Math.max(2,Math.round(Math.min(W,H)*0.01));
+  const smp=(x,y)=>{ const o=(y*W+x)*4; bs[0].push(p[o]); bs[1].push(p[o+1]); bs[2].push(p[o+2]); };
+  for(let x=0;x<W;x+=st){ smp(x,m); smp(x,H-1-m); } for(let y=0;y<H;y+=st){ smp(m,y); smp(W-1-m,y); }
+  const med=a=>{ a.sort((x,y)=>x-y); return a[Math.floor(a.length*0.6)]; }; const bg=bs.map(med);
+  // 밝은 톤만 살짝 들어 배경 → 흰색(채널별이라 색 낀 배경도 무채색). 어두운·중간 톤은 그대로
+  const lut=bg.map(b=>{ b=Math.max(b,200); const t=new Uint8ClampedArray(256), lo=0.82*b; for(let v=0;v<256;v++) t[v]= v<=lo ? v : v>=b ? 255 : Math.round(lo+(v-lo)*(255-lo)/(b-lo)); return t; });
+  for(let i=0;i<p.length;i+=4){ p[i]=lut[0][p[i]]; p[i+1]=lut[1][p[i+1]]; p[i+2]=lut[2][p[i+2]]; p[i+3]=255; }
+  g.putImageData(d,0,0);
+  // 제품 영역: 흰색에서 확실히 떨어진 픽셀이 일정 개수 넘는 줄·칸 (먼지·그림자 끝자락 무시)
+  const rows=new Uint32Array(H), cols=new Uint32Array(W);
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const o=(y*W+x)*4; if(255-Math.min(p[o],p[o+1],p[o+2])>22){ rows[y]++; cols[x]++; } }
+  const rT=Math.max(3,W*0.004), cT=Math.max(3,H*0.004);
+  let y0=0,y1=H-1,x0=0,x1=W-1; while(y0<H-1&&rows[y0]<rT) y0++; while(y1>y0&&rows[y1]<rT) y1--; while(x0<W-1&&cols[x0]<cT) x0++; while(x1>x0&&cols[x1]<cT) x1--;
+  const bw=x1-x0+1, bh=y1-y0+1, A=W/H;
+  let ch=Math.max(bh/PHOTO_FILL, bw/PHOTO_FILL/A), cw=ch*A; const s=Math.min(1,W/cw,H/ch); cw*=s; ch*=s;
+  let cx=Math.min(Math.max(x0+bw/2-cw/2,0),W-cw), cy=Math.min(Math.max(y0+bh/2-ch/2,0),H-ch);
+  const o=document.createElement('canvas'); o.width=Math.round(cw); o.height=Math.round(ch);
+  const og=o.getContext('2d'); og.imageSmoothingQuality='high'; og.drawImage(cv,cx,cy,cw,ch,0,0,o.width,o.height);
+  const url=o.toDataURL('image/jpeg',0.93); return {img:await loadImg(url), mime:'image/jpeg', b64:url.split(',')[1], photo:true};
+}
+/** 라벨을 AI가 사진 안에 직접 박음질해서 넣게 (붙여넣기 라벨은 티 나서 안 씀) */
+function labelGen(view){
+  if(!labelsOnView(view)) return null;
+  const Ls=(S.labels||[]).filter(L=>L.img&&posOf(L,view)); if(!Ls.length) return null;
+  const where=P=>`${P.yr<0.34?'upper':P.yr>0.66?'lower':'middle'} ${P.xr<0.36?'left':P.xr>0.64?'right':'center'} part`;
+  return { refs:Ls.slice(0,2).map(L=>jpegOf(L.img,600,'#fff')),
+    hint:` BRAND LABEL: the LAST reference image${Ls.length>1?'s are':' is'} the brand's real woven label${Ls.length>1?'s':''}. Sew ${Ls.length>1?'these labels':'exactly one such label'} onto the garment so it looks really sewn in this photo — small (about 3-4 cm wide), flat, neat edge stitching, following the fabric's curve and lighting, same text, letters and colours as the label image, not enlarged, not floating, no extra labels. Position: ${Ls.map(L=>'the '+where(posOf(L,view))+' of the garment as seen in this view').join('; ')}.` };
+}
 async function ensureAlpha(r){
   const img=await loadImg('data:'+r.mime+';base64,'+r.b64);
   const W=iw(img), H=ih(img); const cv=document.createElement('canvas'); cv.width=W; cv.height=H;
@@ -1269,10 +1304,11 @@ async function genCut(ci, view, resumeJob){
   try{
     const first=ci>0 ? ((S.cuts[0]||{})[view]||{}) : {}; const base=refIndices().slice(0,3).map(i=>S.images[i].api);
     const col=c.en||c.name;
-    const req={ view, colorEn:col, hex:c.hex, hint:`Garment color: ${col} (${c.hex}). Render the garment in exactly this color, not the color of the reference photos. `+neutralHint(S.info.ghost_prompt||S.info.product_name), quality: $('hq').checked?'high':'',
-      refs: first.img ? [jpegOf(first.img,1024,'#fff'), ...base.slice(0,2)] : base, matchFirst: !!first.img };
+    const lab=PHOTO_CUTS?labelGen(view):null;
+    const req={ view, colorEn:col, hex:c.hex, hint:`Garment color: ${col} (${c.hex}). Render the garment in exactly this color, not the color of the reference photos. `+neutralHint(S.info.ghost_prompt||S.info.product_name)+(PHOTO_CUTS?' BACKGROUND: plain pure white (#FFFFFF) seamless studio background, neutral (no colour cast), with only a soft natural contact shadow.':'')+(lab?lab.hint:''), quality: $('hq').checked?'high':'',
+      refs: [...(first.img ? [jpegOf(first.img,1024,'#fff'), ...base.slice(0,2)] : base), ...(lab?lab.refs:[])], matchFirst: !!first.img, white: PHOTO_CUTS, labelRefs: lab?lab.refs.length:0 };
     const r=await genImage('api_generateCut', req, nm, job=>{ S.cuts[ci][view]={loading:true, job}; saveDraft(true); }, resumeJob);
-    S.cuts[ci][view]=await ensureAlpha(r);
+    S.cuts[ci][view]=PHOTO_CUTS ? await photoCut(r) : await ensureAlpha(r);
     log(`${nm} 완료${r.model?' · '+r.model:''}`,'ok');
     saveDraft(true);
   }catch(e){ S.cuts[ci][view]=null; drawCuts(); throw e; }
@@ -1702,7 +1738,7 @@ function labViewsOf(L){ return VIEWS.filter(v=>v!=='back'&&posOf(L,v)); }
 function labelsOnView(view){ return $('f_made').checked && (S.labels||[]).some(L=>posOf(L,view)); }
 function composeFront(img){ return composeCut(img,'front'); }
 function composeCut(img, view){
-  if(!img || !labelsOnView(view)) return img;
+  if(!img || !labelsOnView(view) || isPhoto(img)) return img;   // 흰배경 사진컷은 라벨이 사진 안에 이미 있음
   const cv=document.createElement('canvas'); cv.width=iw(img); cv.height=ih(img);
   const g=cv.getContext('2d'); g.drawImage(img,0,0);
   const b=alphaBBox(img), ppc=pxPerCm(img);
