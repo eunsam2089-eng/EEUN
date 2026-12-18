@@ -1254,10 +1254,11 @@ async function photoCut(r){
   const rT=Math.max(3,W*0.004), cT=Math.max(3,H*0.004);
   let y0=0,y1=H-1,x0=0,x1=W-1; while(y0<H-1&&rows[y0]<rT) y0++; while(y1>y0&&rows[y1]<rT) y1--; while(x0<W-1&&cols[x0]<cT) x0++; while(x1>x0&&cols[x1]<cT) x1--;
   const bw=x1-x0+1, bh=y1-y0+1, A=W/H;
-  let ch=Math.max(bh/PHOTO_FILL, bw/PHOTO_FILL/A), cw=ch*A; const s=Math.min(1,W/cw,H/ch); cw*=s; ch*=s;
-  let cx=Math.min(Math.max(x0+bw/2-cw/2,0),W-cw), cy=Math.min(Math.max(y0+bh/2-ch/2,0),H-ch);
+  // 제품이 꽉 차 있으면 흰 여백을 이어 붙임 (배경이 이미 순백이라 이음새 없음) → 컬러·각도끼리 제품 크기·여백이 같게
+  const ch=Math.max(bh/PHOTO_FILL, bw/PHOTO_FILL/A), cw=ch*A;
+  const cx=x0+bw/2-cw/2, cy=y0+bh/2-ch/2;
   const o=document.createElement('canvas'); o.width=Math.round(cw); o.height=Math.round(ch);
-  const og=o.getContext('2d'); og.imageSmoothingQuality='high'; og.drawImage(cv,cx,cy,cw,ch,0,0,o.width,o.height);
+  const og=o.getContext('2d'); og.fillStyle='#fff'; og.fillRect(0,0,o.width,o.height); og.imageSmoothingQuality='high'; og.drawImage(cv,-cx,-cy);
   const url=o.toDataURL('image/jpeg',0.93); return {img:await loadImg(url), mime:'image/jpeg', b64:url.split(',')[1], photo:true};
 }
 /** 라벨을 AI가 사진 안에 직접 박음질해서 넣게 (붙여넣기 라벨은 티 나서 안 씀) */
