@@ -38,7 +38,10 @@ async function one(p){
   if(!d){ st(p.id,'같은 상품이 있는지 확인 중…'); const f=await find(p.name);
     if(f){ if(!DONE['try_'+p.id]) { st(p.id,`이미 있는 상품이라 건너뛰었어요 · <a href="${FRONT}${f.no}" target="_blank">보기 (${f.no})</a>`,'err'); return 'skip'; } d={no:f.no,display:f.display}; save(); } }
   if(!d){
-    const paths=[]; for(let i=1;i<=p.n;i++){ st(p.id,`상세 이미지 ${i}/${p.n}`); paths.push(await safe('api_c24UploadImage',code,await b64(`${p.id}/d${i}.jpg`))); }
+    const paths=[]; for(const [i,f] of p.seq.entries()){ st(p.id,`상세 이미지 ${i+1}/${p.seq.length}`); let u=''; const own=new URL(`${p.id}/${f}`,location.href.split('#')[0]).href;
+      if(/\.gif$/.test(f)){ try{ u=await call('api_c24UploadImage',code,await b64(`${p.id}/${f}`)); }catch(e){} if(!/\.gif(\?|$)/i.test(String(u))) u=own; }   // 카페24가 움짤을 안 받으면 앱에 있는 파일로 연결
+      else u=await safe('api_c24UploadImage',code,await b64(`${p.id}/${f}`));
+      paths.push(u); }
     const cats=[cat('NEW'),cat('ALL'),cat(p.cat[0]),cat(p.cat[0],p.cat[1]),...(/EEUN\s*MADE/i.test(p.name)?[cat('EEUN Archive'),cat('EEUN Archive','EEUN Made')]:[])].filter(Boolean);
     if(!cat(p.cat[0],p.cat[1])) throw new Error('카페24 분류를 못 찾았어요: '+p.cat.join(' > '));
     const req={display:'F',selling:'F',product_name:p.name,supply_product_name:PRV[p.id][1].slice(0,250),price:p.price,supply_price:PRV[p.id][0],has_option:'T',options:[{name:'색상',value:p.colors},{name:'사이즈',value:p.sizes}],
