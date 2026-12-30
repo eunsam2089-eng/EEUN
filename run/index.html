@@ -1,0 +1,55 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>이은 상품 올리기</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#111;color:#eee;font:15px/1.5 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;padding:20px 16px 90px;max-width:640px;margin:auto}h1{font-size:20px;margin:0 0 6px}.m{color:#9a9a9a;font-size:13px}.box{background:#1b1b1a;border-radius:12px;padding:14px;margin:14px 0}input[type=password]{width:100%;padding:12px;border-radius:8px;border:1px solid #444;background:#111;color:#fff;font-size:16px;margin-top:6px}
+.it{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #262626}.it img{width:52px;height:69px;object-fit:cover;border-radius:6px;background:#fff}.it b{display:block;font-weight:600;font-size:14px}.st{font-size:13px;color:#9a9a9a}.ok{color:#7ddc9a}.err{color:#ff8f8f}a{color:#9ecbff}
+button{width:100%;padding:16px;border:0;border-radius:12px;background:#fff;color:#111;font-size:17px;font-weight:700}button:disabled{opacity:.45}.bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#111 30%)}.bar>div{max-width:608px;margin:auto}</style></head><body>
+<h1>이은 상품 올리기</h1><div class="m" id="top">열면 바로 시작해요. 끝날 때까지 이 화면을 켜 두세요.</div>
+<div class="box"><div id="conn">카페24 연결 확인 중…</div><form id="pwBox" hidden autocomplete="on"><label>상품등록 앱 비밀번호</label><input type="text" name="username" autocomplete="username" value="eeun" readonly tabindex="-1" style="position:absolute;left:-9999px;width:1px;height:1px"><input type="password" name="password" id="pw" autocomplete="current-password"><button type="submit" style="margin-top:10px">저장하고 시작</button><div class="m">이 휴대폰에만 저장돼요. 다음부터는 안 물어봐요. "비밀번호를 저장할까요?"가 뜨면 저장을 눌러 주세요.</div></form></div>
+<div id="list"></div><div class="box m" id="log">대기 중</div>
+<div class="bar"><div><button id="go" disabled>시작하기</button></div></div>
+<script src="../config.js"></script><script>
+const $=i=>document.getElementById(i), LS=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}}, SS=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+let MOB; const FRONT='https://eeunarchive.com/product/detail.html?product_no=';
+let code=LS('eeun_pass'), D=null, PRV=null, META=null, busy=false; let JOB='', DONE={};
+const log=t=>{$('log').textContent=t};
+async function call(fn,...args){
+  let r; try{ r=await fetch(window.EEUN_SERVER,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args}),redirect:'follow'}); }catch(e){ const x=new Error('네트워크 연결이 끊겼어요'); x.net=1; throw x; }
+  if(!r.ok){ const x=new Error('서버 응답 '+r.status); x.net=1; throw x; }
+  let j; try{ j=JSON.parse(await r.text()); }catch(e){ const x=new Error('서버 응답을 읽지 못했어요'); x.net=1; throw x; }
+  if(!j.ok) throw new Error(j.error||'서버 오류'); return j.result; }
+// 다시 해도 안전한 요청만 재시도 (상품 만들기는 재시도 안 함)
+async function safe(fn,...a){ for(let k=0;;k++){ try{ return await call(fn,...a); }catch(e){ if(!e.net||k>=3) throw e; await new Promise(r=>setTimeout(r,1500*(k+1))); } } }
+const b64=async u=>{ const r=await fetch(u,{cache:'no-cache'}); if(!r.ok) throw new Error('이미지를 못 불러왔어요'); const b=await r.blob(); return new Promise((ok,no)=>{ const f=new FileReader(); f.onload=()=>ok(f.result.split(',')[1]); f.onerror=no; f.readAsDataURL(b); }); };
+const norm=s=>String(s).replace(/\s+/g,' ').trim().toLowerCase();
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function st(id,t,c){ const e=$('s_'+id); e.className='st '+(c||''); e.innerHTML=t; }
+
+
+async function connect(){ $('go').disabled=true; if(!code){ $('pwBox').hidden=false; $('conn').textContent='상품등록 앱 비밀번호를 넣어 주세요.'; return; }
+  try{ const s=await safe('api_c24Status',code); if(!s.connected){ $('conn').innerHTML='카페24 연결이 끊겨 있어요. <a href="../">상품등록 앱</a>에서 "카페24 연결"을 누르고 다시 와 주세요.'; return; }
+    SS('eeun_pass',code); try{ navigator.storage&&navigator.storage.persist&&navigator.storage.persist(); }catch(e){} try{ if(window.PasswordCredential&&!$('pwBox').hidden) navigator.credentials.store(new PasswordCredential({id:'eeun',password:code,name:'이은 상품등록'})).catch(()=>{}); }catch(e){} $('pwBox').hidden=true; $('conn').innerHTML='<span class="ok">카페24 연결됨</span>'; run();
+  }catch(e){ $('pwBox').hidden=false; $('conn').innerHTML=`<span class="err">${esc(e.message)}</span>`; } }
+$('pwBox').onsubmit=e=>{ e.preventDefault(); code=$('pw').value.trim(); if(code) connect(); };
+const link=p=>`<a href="${FRONT}${p.no}" target="_blank">상품 보기 (${p.no})</a>`, dn=(p,t)=>{ DONE[p.no]=t; SS('eeunrun_'+JOB,JSON.stringify(DONE)); st(p.no,t+' · '+link(p),'ok'); };
+async function one(p){
+  if(DONE[p.no]){ st(p.no,DONE[p.no]+' · '+link(p),'ok'); return; }
+  st(p.no,'상품 확인 중…'); const L=await safe('api_c24Find',code,p.q)||[]; const f=L.find(x=>Number(x.no)===p.no);
+  if(!f||!p.names.some(n=>norm(n)===norm(f.name))) throw new Error('상품번호와 이름이 안 맞아서 멈췄어요');
+  if(p.off){ st(p.no,'진열·판매 끄는 중…'); const r=await safe('api_c24SetDisplay',code,p.no,false); if(!r||r.display!=='F'||r.selling!=='F') throw new Error('진열·판매가 안 꺼졌어요'); dn(p,'진열·판매 껐어요'); return; }
+  if(p.img){ st(p.no,'배너 바꾸는 중…'); await safe('api_c24SetImage',code,p.no,await b64(p.img)); dn(p,'그레이 배너로 바꿨어요'); return; }
+  const K='eeunrun_p_'+JOB+'_'+p.no; let paths=[]; try{ paths=JSON.parse(LS(K)||'[]'); }catch(e){}
+  for(let i=paths.length;i<p.seq.length;i++){ st(p.no,`상세 이미지 ${i+1}/${p.seq.length}`); const u=await safe('api_c24UploadImage',code,await b64(`${p.no}/${p.seq[i]}`)); if(!u) throw new Error('상세 이미지가 안 올라갔어요'); paths.push(u); SS(K,JSON.stringify(paths)); }
+  st(p.no,'상세페이지 바꾸는 중…');
+  await safe('api_c24SetDesc',code,p.no,'<div style="text-align:center;font-size:0;line-height:0;">'+paths.map(u=>`<img src="${u}" style="display:block;margin:0 auto;max-width:100%;border:0;">`).join('')+'</div>');
+  st(p.no,'GIF 배너 올리는 중…'); let t='상세·GIF 배너 바꿨어요';
+  try{ await safe('api_c24SetImage',code,p.no,await b64(p.gif)); }
+  catch(e){ if(e.net) throw e; await safe('api_c24SetImage',code,p.no,await b64(p.jpg)); t='상세는 바꿨고, 배너는 카페24가 GIF를 안 받아서 첫 장 사진으로 넣었어요 ('+esc(e.message).slice(0,120)+')'; }
+  dn(p,t); }
+async function run(){ if(busy) return; busy=true; $('go').disabled=true; let ok=0; const bad=[];
+  for(const [i,p] of D.entries()){ log(`${i+1}/${D.length} ${p.title}`); try{ await one(p); ok++; }catch(e){ bad.push(p.title); st(p.no,esc(e.message),'err'); } }
+  busy=false; log(bad.length?`${ok}개 끝, 실패 ${bad.length}개. 아래 버튼을 누르면 실패한 것만 다시 해요`:(D.length?'다 끝났어요. 이제 닫아도 돼요':'비밀번호 저장돼 있어요. 다음부터는 이 링크만 열면 돼요')); $('go').textContent='다시 하기'; $('go').disabled=!bad.length; }
+$('go').onclick=run;
+window.addEventListener('beforeunload',e=>{ if(busy){ e.preventDefault(); e.returnValue=''; } });
+(async()=>{ const J=await (await fetch('jobs.json',{cache:'no-cache'})).json(); JOB=J.job; D=J.items; try{ DONE=JSON.parse(LS('eeunrun_'+JOB)||'{}'); }catch(e){} if(!D.length) $('top').textContent='지금 올릴 건 없어요. 비밀번호만 저장해 두는 화면이에요.';
+  $('list').innerHTML=D.map(p=>`<div class="it"><img src="${p.thumb}"><div><b>${esc(p.title)}</b><div class="st">${esc(p.what)}</div><div class="st" id="s_${p.no}"></div></div></div>`).join('');
+  await connect(); })();
+</script></body></html>
