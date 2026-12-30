@@ -36,9 +36,9 @@ async function one(p){
   if(!f||!p.names.some(n=>norm(n)===norm(f.name))) throw new Error('상품번호와 이름이 안 맞아서 멈췄어요');
   if(p.off){ st(p.no,'진열·판매 끄는 중…'); const r=await safe('api_c24SetDisplay',code,p.no,false); if(!r||r.display!=='F'||r.selling!=='F') throw new Error('진열·판매가 안 꺼졌어요'); dn(p,'진열·판매 껐어요'); return; }
   if(p.img){ st(p.no,'배너 바꾸는 중…'); await safe('api_c24SetImage',code,p.no,await b64(p.img)); dn(p,'그레이 배너로 바꿨어요'); return; }
-  const K='eeunrun_p_'+JOB+'_'+p.no; let paths=(p.urls||[]).slice(); try{ paths=JSON.parse(LS(K)||'[]'); }catch(e){}
+  const K='eeunrun_p_'+JOB+'_'+p.no; let paths=(p.urls||[]).slice(); if(!p.urls){ try{ paths=JSON.parse(LS(K)||'[]'); }catch(e){} }
   for(let i=paths.length;i<(p.urls?0:p.seq.length);i++){ st(p.no,`상세 이미지 ${i+1}/${p.seq.length}`); const u=await safe('api_c24UploadImage',code,await b64(`${p.no}/${p.seq[i]}`)); if(!u) throw new Error('상세 이미지가 안 올라갔어요'); paths.push(u); SS(K,JSON.stringify(paths)); }
-  st(p.no,'상세페이지 바꾸는 중…');
+  if(!paths.length||paths.length!==(p.urls||p.seq).length) throw new Error('상세 사진이 다 안 모여서 멈췄어요 (상세는 그대로예요)'); st(p.no,'상세페이지 바꾸는 중…');
   await safe('api_c24SetDesc',code,p.no,'<div style="text-align:center;font-size:0;line-height:0;">'+paths.map(u=>`<img src="${u}" style="display:block;margin:0 auto;max-width:100%;border:0;">`).join('')+'</div>');
   st(p.no,'GIF 배너 올리는 중…'); let t='상세·GIF 배너 바꿨어요';
   try{ await safe('api_c24SetImage',code,p.no,await b64(p.gif)); }
