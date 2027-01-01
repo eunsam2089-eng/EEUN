@@ -35,6 +35,11 @@ async function one(p){
   st(p.no,'상품 확인 중…'); const L=await safe('api_c24Find',code,p.q)||[]; const f=L.find(x=>Number(x.no)===p.no);
   if(!f||!p.names.some(n=>norm(f.name).includes(norm(n)))) throw new Error('상품번호와 이름이 안 맞아서 멈췄어요');
   if(p.off){ st(p.no,'진열·판매 끄는 중…'); const r=await safe('api_c24SetDisplay',code,p.no,false); if(!r||r.display!=='F'||r.selling!=='F') throw new Error('진열·판매가 안 꺼졌어요'); dn(p,'진열·판매 껐어요'); return; }
+  if(p.rep||p.up){ let t='';   // 배너·상세 교체 (상세 사진은 카페24에 올려서 넣음)
+    if(p.up&&p.up.length){ const us=[]; for(const [i,u] of p.up.entries()){ st(p.no,`상세 사진 ${i+1}/${p.up.length}`); const r=String(await safe('api_c24UploadImage',code,await b64(u))||''); if(!/^https?:|^\/\//.test(r)) throw new Error('상세 사진이 안 올라가서 멈췄어요 (상세는 그대로예요)'); us.push(r); }
+      await safe('api_c24SetDesc',code,p.no,'<div style="text-align:center;font-size:0;line-height:0;">'+us.map(u=>`<img src="${u}" style="display:block;margin:0 auto;max-width:100%;border:0;">`).join('')+'</div>'); t='상세 · '; }
+    if(p.rep){ st(p.no,'배너 바꾸는 중…'); await safe('api_c24SetImage',code,p.no,await b64(p.rep)); t+='배너 '; }
+    dn(p,t+'바꿨어요'); return; }
   if(p.img){ st(p.no,'배너 바꾸는 중…'); await safe('api_c24SetImage',code,p.no,await b64(p.img)); dn(p,'그레이 배너로 바꿨어요'); return; }
   const paths=(p.urls||[]).slice(); if(!paths.length) throw new Error('상세 사진 목록이 비어서 멈췄어요 (상세는 그대로예요)');
   const h='<div style="text-align:center;font-size:0;line-height:0;">'+paths.map(u=>`<img src="${u}" style="display:block;margin:0 auto;max-width:100%;border:0;">`).join('')+'</div>';
